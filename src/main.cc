@@ -7,16 +7,18 @@
 
 #include "Administrador.h"
 #include "EstadoCuenta.h"
+#include "EstadoEquipo.h"
 #include "EstadoReserva.h"
+#include "GestorIncidencias.h"
 #include "GestorReservas.h"
 #include "GestorUsuarios.h"
+#include "Incidencia.h"
 #include "Investigador.h"
 #include "Reserva.h"
 #include "Usuario.h"
 
 namespace {
 
-// Reloj de referencia fijo para que la demo de la regla de 24h sea reproducible.
 const std::string FECHA_ACTUAL = "2026-12-20";
 constexpr int HORA_ACTUAL = 19;
 
@@ -45,7 +47,8 @@ bool leerEntero(const std::string& mensaje, int& valor) {
 }
 
 void cargarDatosPrueba(GestorUsuarios& gestorUsuarios,
-                       GestorReservas& gestorReservas) {
+                       GestorReservas& gestorReservas,
+                       GestorIncidencias& gestorIncidencias) {
     gestorUsuarios.agregarUsuario(std::make_unique<Administrador>(
         1, "Angel Ordonez", "12345678A", "admin@uco.es", "CICT UCO", "admin123"));
 
@@ -64,7 +67,6 @@ void cargarDatosPrueba(GestorUsuarios& gestorUsuarios,
         "Dpto. Quimica", "1234", TipoInvestigador::UCO, "",
         EstadoCuenta::Pendiente));
 
-    // Investigadores ya aprobados para probar directamente HU-04
     gestorUsuarios.agregarUsuario(std::make_unique<Investigador>(
         5, "Ana Torres", "56789012E", "ana.torres@uco.es",
         "Dpto. Biologia", "1234", TipoInvestigador::UCO, "",
@@ -75,11 +77,16 @@ void cargarDatosPrueba(GestorUsuarios& gestorUsuarios,
         "BioLab SL", "1234", TipoInvestigador::Externo, "BioLab SL",
         EstadoCuenta::Aprobado));
 
+    // Equipos de prueba para HU-06
+    gestorIncidencias.registrarEquipo(1, "Microscopio Electronico", EstadoEquipo::Disponible);
+    gestorIncidencias.registrarEquipo(2, "Espectrometro de Masas", EstadoEquipo::Disponible);
+    gestorIncidencias.registrarEquipo(3, "Cromatografo Liquido", EstadoEquipo::Disponible);
+
     // 101: a 63h de distancia -> modificable y cancelable
     gestorReservas.agregarReserva(Reserva(101, 5, 1, "2026-12-23", 10, 12, false));
     // 102: a 15h de distancia (< 24h) -> bloqueada por la politica de antelacion
     gestorReservas.agregarReserva(Reserva(102, 5, 2, "2026-12-21", 10, 12, true));
-    // 103: de Diego (ID 6), contigua a la 101 -> sirve para probar solapamientos
+    // 103: de Diego (ID 6), contigua a la 101 -> sirve para probar solapamientos y averias
     gestorReservas.agregarReserva(Reserva(103, 6, 1, "2026-12-23", 12, 14, false));
 }
 
@@ -132,6 +139,36 @@ void mostrarReservas(const std::vector<Reserva>& reservas,
                   << " | Fecha: " << r.getFecha()
                   << " | Franja: " << r.getHoraInicio() << ":00-" << r.getHoraFin() << ":00"
                   << " | Estado: " << estadoReservaToString(r.getEstado()) << '\n';
+    }
+}
+
+void mostrarEquipos(const GestorIncidencias& gestorIncidencias) {
+    const auto equipos = gestorIncidencias.listarEquipos();
+    if (equipos.empty()) {
+        std::cout << "  No hay equipos registrados.\n";
+        return;
+    }
+    for (const auto& eq : equipos) {
+        std::cout << "  [Equipo " << eq.idEquipo << "] "
+                  << eq.nombre
+                  << " | Estado: " << estadoEquipoToString(eq.estado)
+                  << " | Reservable: " << (eq.estado == EstadoEquipo::Disponible ? "Si" : "No")
+                  << '\n';
+    }
+}
+
+void mostrarIncidencias(const std::vector<Incidencia>& incidencias) {
+    if (incidencias.empty()) {
+        std::cout << "  No hay partes de incidencia registrados.\n";
+        return;
+    }
+    for (const auto& inc : incidencias) {
+        std::cout << "  [Parte " << inc.getIdIncidencia() << "]"
+                  << " | Equipo: " << inc.getIdEquipo()
+                  << " | Usuario ID: " << inc.getIdUsuario()
+                  << " | Fecha: " << inc.getFechaReporte()
+                  << " | Estado: " << (inc.estaAbierta() ? "Abierta" : "Cerrada")
+                  << " | Fallo: " << inc.getDescripcion() << '\n';
     }
 }
 
@@ -235,7 +272,8 @@ void panelAdministrador(const Administrador& admin, GestorUsuarios& gestor) {
 }
 
 void panelInvestigador(const Investigador& investigador,
-                       GestorReservas& gestorReservas) {
+                       GestorReservas& gestorReservas,
+                       GestorIncidencias& gestorIncidencias) {
     while (true) {
         std::cout << "\n--- Panel de Investigador (" << investigador.getNombre() << ") ---\n"
                   << "Rol: " << investigador.getRol()
@@ -245,6 +283,9 @@ void panelInvestigador(const Investigador& investigador,
                   << "2. Modificar reserva activa (HU-04)\n"
                   << "3. Cancelar reserva activa (HU-04)\n"
                   << "4. Comprobar disponibilidad de franja\n"
+                  << "5. Abrir parte de incidencia (HU-06)\n"
+                  << "6. Ver equipos y estado actual\n"
+                  << "7. Ver partes de incidencia\n"
                   << "0. Cerrar sesion\n";
 
         int opcion = -1;
@@ -275,6 +316,15 @@ void panelInvestigador(const Investigador& investigador,
                     !leerEntero("Nueva hora de inicio (0-23): ", nuevaInicio) ||
                     !leerEntero("Nueva hora de fin (1-24): ", nuevaFin)) {
                     return;
+                }
+
+                const Reserva* r = gestorReservas.buscarPorId(idReserva);
+                if (r != nullptr && !gestorIncidencias.equipoReservable(r->getIdEquipo())) {
+                    EstadoEquipo estado = EstadoEquipo::Averiado;
+                    gestorIncidencias.getEstadoEquipo(r->getIdEquipo(), estado);
+                    std::cout << "No se pudo modificar: equipo en estado "
+                              << estadoEquipoToString(estado) << ".\n";
+                    break;
                 }
 
                 if (gestorReservas.modificarReserva(
@@ -327,13 +377,65 @@ void panelInvestigador(const Investigador& investigador,
                     !leerEntero("Hora de fin (1-24): ", fin)) {
                     return;
                 }
-                if (gestorReservas.franjaDisponible(idEquipo, fecha, inicio, fin)) {
+
+                EstadoEquipo estado = EstadoEquipo::BajaDefinitiva;
+                if (!gestorIncidencias.getEstadoEquipo(idEquipo, estado)) {
+                    std::cout << "Franja NO disponible: equipo inexistente.\n";
+                } else if (estado != EstadoEquipo::Disponible) {
+                    std::cout << "Franja NO disponible: equipo en estado "
+                              << estadoEquipoToString(estado) << " (reservas bloqueadas).\n";
+                } else if (gestorIncidencias.puedeReservarEnFranja(
+                               gestorReservas, idEquipo, fecha, inicio, fin)) {
                     std::cout << "Franja DISPONIBLE en el catalogo.\n";
                 } else {
                     std::cout << "Franja NO disponible (ocupada o datos invalidos).\n";
                 }
                 break;
             }
+
+            case 5: {
+                std::cout << "\nEquipos disponibles en el laboratorio:\n";
+                mostrarEquipos(gestorIncidencias);
+
+                int idEquipo = 0;
+                std::string descripcion;
+                if (!leerEntero("ID del equipo averiado: ", idEquipo) ||
+                    !leerLinea("Descripcion del fallo: ", descripcion)) {
+                    return;
+                }
+
+                std::size_t canceladas = 0;
+                const int idParte = gestorIncidencias.abrirIncidencia(
+                    investigador.getIdUsuario(),
+                    idEquipo,
+                    FECHA_ACTUAL,
+                    descripcion,
+                    &gestorReservas,
+                    HORA_ACTUAL,
+                    &canceladas);
+
+                if (idParte > 0) {
+                    std::cout << "Parte de incidencia #" << idParte << " registrado.\n"
+                              << "El equipo " << idEquipo
+                              << " ha pasado a estado Averiado y bloquea futuras reservas.\n"
+                              << "Reservas futuras canceladas automaticamente: "
+                              << canceladas << ".\n";
+                } else {
+                    std::cout << "No se pudo abrir la incidencia (equipo inexistente o en baja definitiva, "
+                                 "o descripcion vacia).\n";
+                }
+                break;
+            }
+
+            case 6:
+                std::cout << "\nCatalogo de equipos:\n";
+                mostrarEquipos(gestorIncidencias);
+                break;
+
+            case 7:
+                std::cout << "\nPartes de incidencia:\n";
+                mostrarIncidencias(gestorIncidencias.listarTodas());
+                break;
 
             default:
                 std::cout << "Opcion no valida.\n";
@@ -347,7 +449,8 @@ void panelInvestigador(const Investigador& investigador,
 int main() {
     GestorUsuarios gestorUsuarios;
     GestorReservas gestorReservas;
-    cargarDatosPrueba(gestorUsuarios, gestorReservas);
+    GestorIncidencias gestorIncidencias;
+    cargarDatosPrueba(gestorUsuarios, gestorReservas, gestorIncidencias);
 
     std::cout << "==============================================\n"
               << "  Sistema de Reservas de Equipos CICT (UCO)\n"
@@ -385,7 +488,7 @@ int main() {
             if (const auto* admin = dynamic_cast<const Administrador*>(usuario)) {
                 panelAdministrador(*admin, gestorUsuarios);
             } else if (const auto* inv = dynamic_cast<const Investigador*>(usuario)) {
-                panelInvestigador(*inv, gestorReservas);
+                panelInvestigador(*inv, gestorReservas, gestorIncidencias);
             }
         } else {
             std::cout << "Opcion no valida.\n";
