@@ -28,8 +28,12 @@ void Usuario::setEstado(EstadoCuenta nuevoEstado) {
 }
 
 void Usuario::registrarse() {
-    // En HU-01 Jesús añadirá la validación de correo y el alta en el contenedor.
+    // La validacion de correo y el alta se realizan en ServicioRegistro::registrarInvestigador (HU-01).
     estado_ = EstadoCuenta::Pendiente;
+}
+
+bool Usuario::puedeGestionarEquipos() const {
+    return false;
 }
 
 bool Usuario::autenticar(const std::string& correo, const std::string& contrasena) const {

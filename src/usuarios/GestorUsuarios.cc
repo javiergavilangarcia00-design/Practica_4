@@ -1,4 +1,6 @@
 #include "GestorUsuarios.h"
+
+#include <algorithm>
 #include <utility>
 
 bool GestorUsuarios::agregarUsuario(std::unique_ptr<Usuario> usuario) {
@@ -73,4 +75,22 @@ std::string GestorUsuarios::getMotivoRechazo(int idUsuario) const {
 
 std::size_t GestorUsuarios::getTotalUsuarios() const {
     return usuarios_.size();
+}
+
+int GestorUsuarios::generarSiguienteId() const {
+    int maximo = 0;
+    for (const auto& usuario : usuarios_) {
+        maximo = std::max(maximo, usuario->getIdUsuario());
+    }
+    return maximo + 1;
+}
+
+void GestorUsuarios::setAvisoCuentaAprobada(AvisoCuentaAprobada aviso) {
+    avisoCuentaAprobada_ = std::move(aviso);
+}
+
+void GestorUsuarios::avisarCuentaAprobada(const Usuario& usuario) const {
+    if (avisoCuentaAprobada_) {
+        avisoCuentaAprobada_(usuario);
+    }
 }

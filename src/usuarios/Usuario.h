@@ -37,6 +37,9 @@ public:
     virtual void registrarse();
     bool autenticar(const std::string& correo, const std::string& contrasena) const;
     virtual std::string getRol() const = 0;
+
+    // Permiso para gestionar el catalogo de equipos (tecnico o administrador aprobados).
+    virtual bool puedeGestionarEquipos() const;
 };
 
 #endif
