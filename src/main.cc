@@ -7,11 +7,18 @@
 
 #include "Administrador.h"
 #include "EstadoCuenta.h"
+#include "EstadoReserva.h"
+#include "GestorReservas.h"
 #include "GestorUsuarios.h"
 #include "Investigador.h"
+#include "Reserva.h"
 #include "Usuario.h"
 
 namespace {
+
+// Reloj de referencia fijo para que la demo de la regla de 24h sea reproducible.
+const std::string FECHA_ACTUAL = "2026-12-20";
+constexpr int HORA_ACTUAL = 19;
 
 bool leerLinea(const std::string& mensaje, std::string& salida) {
     std::cout << mensaje;
@@ -37,24 +44,43 @@ bool leerEntero(const std::string& mensaje, int& valor) {
     }
 }
 
-void cargarDatosPrueba(GestorUsuarios& gestor) {
-    gestor.agregarUsuario(std::make_unique<Administrador>(
+void cargarDatosPrueba(GestorUsuarios& gestorUsuarios,
+                       GestorReservas& gestorReservas) {
+    gestorUsuarios.agregarUsuario(std::make_unique<Administrador>(
         1, "Angel Ordonez", "12345678A", "admin@uco.es", "CICT UCO", "admin123"));
 
-    gestor.agregarUsuario(std::make_unique<Investigador>(
+    gestorUsuarios.agregarUsuario(std::make_unique<Investigador>(
         2, "Laura Gomez", "23456789B", "laura.gomez@uco.es",
         "Dpto. Informatica", "1234", TipoInvestigador::UCO, "",
         EstadoCuenta::Pendiente));
 
-    gestor.agregarUsuario(std::make_unique<Investigador>(
+    gestorUsuarios.agregarUsuario(std::make_unique<Investigador>(
         3, "Carlos Ruiz", "34567890C", "carlos.ruiz@biotech.es",
         "BioTech Sur", "1234", TipoInvestigador::Externo, "BioTech Sur",
         EstadoCuenta::Pendiente));
 
-    gestor.agregarUsuario(std::make_unique<Investigador>(
+    gestorUsuarios.agregarUsuario(std::make_unique<Investigador>(
         4, "Marta Lopez", "45678901D", "marta.lopez@uco.es",
         "Dpto. Quimica", "1234", TipoInvestigador::UCO, "",
         EstadoCuenta::Pendiente));
+
+    // Investigadores ya aprobados para probar directamente HU-04
+    gestorUsuarios.agregarUsuario(std::make_unique<Investigador>(
+        5, "Ana Torres", "56789012E", "ana.torres@uco.es",
+        "Dpto. Biologia", "1234", TipoInvestigador::UCO, "",
+        EstadoCuenta::Aprobado));
+
+    gestorUsuarios.agregarUsuario(std::make_unique<Investigador>(
+        6, "Diego Perez", "67890123F", "diego.perez@empresa.es",
+        "BioLab SL", "1234", TipoInvestigador::Externo, "BioLab SL",
+        EstadoCuenta::Aprobado));
+
+    // 101: a 63h de distancia -> modificable y cancelable
+    gestorReservas.agregarReserva(Reserva(101, 5, 1, "2026-12-23", 10, 12, false));
+    // 102: a 15h de distancia (< 24h) -> bloqueada por la politica de antelacion
+    gestorReservas.agregarReserva(Reserva(102, 5, 2, "2026-12-21", 10, 12, true));
+    // 103: de Diego (ID 6), contigua a la 101 -> sirve para probar solapamientos
+    gestorReservas.agregarReserva(Reserva(103, 6, 1, "2026-12-23", 12, 14, false));
 }
 
 void mostrarUsuario(const Usuario& usuario, const GestorUsuarios& gestor) {
@@ -91,6 +117,21 @@ void mostrarListaUsuarios(const std::vector<Usuario*>& lista,
     }
     for (const Usuario* usuario : lista) {
         mostrarUsuario(*usuario, gestor);
+    }
+}
+
+void mostrarReservas(const std::vector<Reserva>& reservas,
+                     const std::string& mensajeVacio) {
+    if (reservas.empty()) {
+        std::cout << mensajeVacio << '\n';
+        return;
+    }
+    for (const auto& r : reservas) {
+        std::cout << "  [Reserva " << r.getIdReserva() << "]"
+                  << " | Equipo: " << r.getIdEquipo()
+                  << " | Fecha: " << r.getFecha()
+                  << " | Franja: " << r.getHoraInicio() << ":00-" << r.getHoraFin() << ":00"
+                  << " | Estado: " << estadoReservaToString(r.getEstado()) << '\n';
     }
 }
 
@@ -193,25 +234,128 @@ void panelAdministrador(const Administrador& admin, GestorUsuarios& gestor) {
     }
 }
 
-void panelInvestigador(const Investigador& investigador) {
-    std::cout << "\n--- Panel de Investigador (" << investigador.getNombre() << ") ---\n"
-              << "Rol asignado: " << investigador.getRol()
-              << " | Prioridad: " << investigador.obtenerPrioridad() << '\n'
-              << "(En los Sprints 2 y 3 se conectaran aqui catalogo, reservas e incidencias.)\n";
+void panelInvestigador(const Investigador& investigador,
+                       GestorReservas& gestorReservas) {
+    while (true) {
+        std::cout << "\n--- Panel de Investigador (" << investigador.getNombre() << ") ---\n"
+                  << "Rol: " << investigador.getRol()
+                  << " | Prioridad: " << investigador.obtenerPrioridad()
+                  << " | Fecha sistema: " << FECHA_ACTUAL << " " << HORA_ACTUAL << ":00\n"
+                  << "1. Ver mis reservas\n"
+                  << "2. Modificar reserva activa (HU-04)\n"
+                  << "3. Cancelar reserva activa (HU-04)\n"
+                  << "4. Comprobar disponibilidad de franja\n"
+                  << "0. Cerrar sesion\n";
+
+        int opcion = -1;
+        if (!leerEntero("Opcion: ", opcion) || opcion == 0) {
+            return;
+        }
+
+        switch (opcion) {
+            case 1:
+                std::cout << "\nTus reservas:\n";
+                mostrarReservas(gestorReservas.listarPorUsuario(investigador.getIdUsuario()),
+                                "  No tienes reservas registradas.");
+                break;
+
+            case 2: {
+                auto mias = gestorReservas.listarPorUsuario(investigador.getIdUsuario());
+                mostrarReservas(mias, "  No tienes reservas registradas.");
+                if (mias.empty()) {
+                    break;
+                }
+
+                int idReserva = -1;
+                std::string nuevaFecha;
+                int nuevaInicio = 0;
+                int nuevaFin = 0;
+                if (!leerEntero("ID de la reserva a modificar: ", idReserva) ||
+                    !leerLinea("Nueva fecha (AAAA-MM-DD): ", nuevaFecha) ||
+                    !leerEntero("Nueva hora de inicio (0-23): ", nuevaInicio) ||
+                    !leerEntero("Nueva hora de fin (1-24): ", nuevaFin)) {
+                    return;
+                }
+
+                if (gestorReservas.modificarReserva(
+                        idReserva, investigador.getIdUsuario(),
+                        nuevaFecha, nuevaInicio, nuevaFin,
+                        FECHA_ACTUAL, HORA_ACTUAL)) {
+                    std::cout << "Reserva " << idReserva
+                              << " modificada. La franja anterior ha quedado libre.\n";
+                } else {
+                    std::cout << "No se pudo modificar (no te pertenece, no esta activa, "
+                                 "faltan menos de " << Reserva::HORAS_MINIMAS_CANCELACION
+                              << "h, datos/fecha invalidos o franja ocupada).\n";
+                }
+                break;
+            }
+
+            case 3: {
+                auto mias = gestorReservas.listarPorUsuario(investigador.getIdUsuario());
+                mostrarReservas(mias, "  No tienes reservas registradas.");
+                if (mias.empty()) {
+                    break;
+                }
+
+                int idReserva = -1;
+                if (!leerEntero("ID de la reserva a cancelar: ", idReserva)) {
+                    return;
+                }
+
+                if (gestorReservas.cancelarReserva(
+                        idReserva, investigador.getIdUsuario(),
+                        FECHA_ACTUAL, HORA_ACTUAL)) {
+                    std::cout << "Reserva " << idReserva
+                              << " cancelada. La franja vuelve a estar disponible inmediatamente.\n";
+                } else {
+                    std::cout << "No se pudo cancelar (no te pertenece, ya no esta activa "
+                                 "o faltan menos de " << Reserva::HORAS_MINIMAS_CANCELACION
+                              << "h para el inicio).\n";
+                }
+                break;
+            }
+
+            case 4: {
+                int idEquipo = 0;
+                std::string fecha;
+                int inicio = 0;
+                int fin = 0;
+                if (!leerEntero("ID de equipo: ", idEquipo) ||
+                    !leerLinea("Fecha (AAAA-MM-DD): ", fecha) ||
+                    !leerEntero("Hora de inicio (0-23): ", inicio) ||
+                    !leerEntero("Hora de fin (1-24): ", fin)) {
+                    return;
+                }
+                if (gestorReservas.franjaDisponible(idEquipo, fecha, inicio, fin)) {
+                    std::cout << "Franja DISPONIBLE en el catalogo.\n";
+                } else {
+                    std::cout << "Franja NO disponible (ocupada o datos invalidos).\n";
+                }
+                break;
+            }
+
+            default:
+                std::cout << "Opcion no valida.\n";
+                break;
+        }
+    }
 }
 
 }  // namespace
 
 int main() {
-    GestorUsuarios gestor;
-    cargarDatosPrueba(gestor);
+    GestorUsuarios gestorUsuarios;
+    GestorReservas gestorReservas;
+    cargarDatosPrueba(gestorUsuarios, gestorReservas);
 
     std::cout << "==============================================\n"
               << "  Sistema de Reservas de Equipos CICT (UCO)\n"
               << "==============================================\n"
               << "Cuentas de prueba:\n"
               << "  Admin:        admin@uco.es / admin123\n"
-              << "  Pendientes:   laura.gomez@uco.es, carlos.ruiz@biotech.es, marta.lopez@uco.es (clave: 1234)\n";
+              << "  Pendientes:   laura.gomez@uco.es, carlos.ruiz@biotech.es, marta.lopez@uco.es (clave: 1234)\n"
+              << "  Aprobados:    ana.torres@uco.es, diego.perez@empresa.es (clave: 1234)\n";
 
     while (true) {
         std::cout << "\n=== Menu Principal ===\n"
@@ -232,18 +376,17 @@ int main() {
                 break;
             }
 
-            Usuario* usuario = gestor.autenticar(correo, contrasena);
+            Usuario* usuario = gestorUsuarios.autenticar(correo, contrasena);
             if (usuario == nullptr) {
                 std::cout << "Acceso denegado: credenciales incorrectas o cuenta no aprobada.\n";
                 continue;
             }
 
             if (const auto* admin = dynamic_cast<const Administrador*>(usuario)) {
-                panelAdministrador(*admin, gestor);
+                panelAdministrador(*admin, gestorUsuarios);
             } else if (const auto* inv = dynamic_cast<const Investigador*>(usuario)) {
-                panelInvestigador(*inv);
+                panelInvestigador(*inv, gestorReservas);
             }
-            // En siguientes sprints se anadiran los paneles de Tecnico y Responsable Economico.
         } else {
             std::cout << "Opcion no valida.\n";
         }

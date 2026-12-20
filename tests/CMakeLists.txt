@@ -16,3 +16,7 @@ include(GoogleTest)
 add_executable(hu12-test hu12-test.cc)
 target_link_libraries(hu12-test PRIVATE GTest::gtest_main usuarios)
 gtest_discover_tests(hu12-test)
+
+add_executable(hu04-test hu04-test.cc)
+target_link_libraries(hu04-test PRIVATE GTest::gtest_main reservas)
+gtest_discover_tests(hu04-test)
