@@ -42,7 +42,7 @@ std::vector<Equipo*> CatalogoEquipos::listarTodos() const {
 std::vector<Equipo*> CatalogoEquipos::listarActivos() const {
     std::vector<Equipo*> activos;
     for (const auto& equipo : equipos_) {
-        if (equipo->getEstado() != EstadoEquipo::Baja) {
+        if (equipo->getEstado() != EstadoEquipo::BajaDefinitiva) {
             activos.push_back(equipo.get());
         }
     }

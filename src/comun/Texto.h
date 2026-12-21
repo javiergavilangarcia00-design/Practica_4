@@ -7,7 +7,6 @@
 
 namespace texto {
 
-// Elimina los espacios en blanco del inicio y del final.
 inline std::string recortar(const std::string& valor) {
     const auto noEspacio = [](char c) {
         return std::isspace(static_cast<unsigned char>(c)) == 0;
@@ -17,6 +16,13 @@ inline std::string recortar(const std::string& valor) {
                                   std::string::const_reverse_iterator(inicio),
                                   noEspacio).base();
     return std::string(inicio, fin);
+}
+
+inline std::string aMinusculas(std::string s) {
+    for (char& c : s) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return s;
 }
 
 }  // namespace texto

@@ -7,15 +7,15 @@ enum class EstadoEquipo {
     Disponible,
     Mantenimiento,
     Averiado,
-    Baja
+    BajaDefinitiva
 };
 
 inline std::string estadoEquipoToString(EstadoEquipo estado) {
     switch (estado) {
-        case EstadoEquipo::Disponible:    return "Disponible";
-        case EstadoEquipo::Mantenimiento: return "Mantenimiento";
-        case EstadoEquipo::Averiado:      return "Averiado";
-        case EstadoEquipo::Baja:          return "Baja";
+        case EstadoEquipo::Disponible:     return "Disponible";
+        case EstadoEquipo::Mantenimiento:  return "Mantenimiento";
+        case EstadoEquipo::Averiado:       return "Averiado";
+        case EstadoEquipo::BajaDefinitiva: return "Baja definitiva";
     }
     return "Desconocido";
 }

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Reservas CICT
+Comment=Plataforma de Reservas de Laboratorio
+Exec=bash -c 'cd "$(dirname "%k")" && ./Iniciar_Linux.sh'
+Terminal=true
+Categories=Education;Science;
