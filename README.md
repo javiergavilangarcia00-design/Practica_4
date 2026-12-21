@@ -36,5 +36,5 @@ ctest --test-dir build --output-on-failure
 
 ## Vídeo tutorial y documentación
 - **Equipo:** 403
-- **Vídeo tutorial:** [PINCHA AQUI](https://drive.google.com/file/d/11OVSPADWHrlW3QFQUATq59VIPU8-svND/view usp=drive_link)
+- **Vídeo tutorial:** [PINCHA AQUI](https://drive.google.com/file/d/11OVSPADWHrlW3QFQUATq59VIPU8-svND/view) 
 - **Documentación:** Manual Técnico y Manual de Usuario entregados en Moodle.
